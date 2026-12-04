@@ -148,8 +148,16 @@ public class GpsService extends Service {
         @Override public void onReceive(Context c, Intent i) { startGuard(); }
     };
 
+    private final Runnable beat = new Runnable() {
+        @Override public void run() {
+            Diag.heartbeat(GpsService.this);
+            ui.postDelayed(this, 60000);
+        }
+    };
+
     @Override public void onCreate() {
         super.onCreate();
+        Diag.install(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("gps", "ZFix GPS", NotificationManager.IMPORTANCE_MIN));
         Notification n = new Notification.Builder(this, "gps")
@@ -180,6 +188,7 @@ public class GpsService extends Service {
         try { registerReceiver(wake, f); } catch (Exception ignored) { }
         startGuard();   // the service starts at boot
         running = true;
+        ui.post(beat);
     }
 
     @Override public int onStartCommand(Intent i, int flags, int id) { return START_STICKY; }
@@ -192,6 +201,7 @@ public class GpsService extends Service {
         try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(wifi); } catch (Exception ignored) { }
         try { unregisterReceiver(wake); } catch (Exception ignored) { }
         ui.removeCallbacks(guard);
+        ui.removeCallbacks(beat);
         super.onDestroy();
     }
 

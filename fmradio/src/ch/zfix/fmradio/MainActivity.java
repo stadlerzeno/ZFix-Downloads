@@ -49,6 +49,9 @@ public class MainActivity extends Activity implements Radio.Listener {
         radio = new Radio(this, this);
         radio.bind();
         statusText.setText("Verbinde mit dem Radio…");
+        try {
+            getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor("bt_phone_status"), false, callObserver);
+        } catch (Throwable ignored) { }
     }
 
     @Override protected void onResume() {
@@ -56,8 +59,14 @@ public class MainActivity extends Activity implements Radio.Listener {
         if (radio != null && radio.ready()) { int f = radio.currentFreq(); if (f > 0) showFreq(f, null, -1); refreshPresets(); }
     }
 
+    /** 1.1: during a phone call the media session reports PAUSED, so nothing presses "play" on the radio. */
+    private final android.database.ContentObserver callObserver = new android.database.ContentObserver(new android.os.Handler(android.os.Looper.getMainLooper())) {
+        @Override public void onChange(boolean self) { updateMedia(); }
+    };
+
     @Override protected void onDestroy() {
         super.onDestroy();
+        try { getContentResolver().unregisterContentObserver(callObserver); } catch (Throwable ignored) { }
         if (media != null) { media.release(); media = null; }
         if (radio != null) radio.unbind();
     }
@@ -324,7 +333,7 @@ public class MainActivity extends Activity implements Radio.Listener {
                     .build());
             media.setPlaybackState(new PlaybackState.Builder()
                     .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
-                    .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+                    .setState(Radio.calling(this) ? PlaybackState.STATE_PAUSED : PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
                     .build());
         } catch (Exception ignored) { }
     }

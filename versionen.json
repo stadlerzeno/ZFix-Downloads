@@ -3,11 +3,11 @@
     {
       "paket": "ch.zfix.launcher",
       "name": "ZFix Launcher",
-      "version": "3.8",
-      "code": 29,
-      "datei": "ZFix-Launcher-3.8.apk",
-      "bytes": 164211,
-      "sha256": "367026109e340580e7a73b1d746a211cbb5ec652f51bccd5e961c37530e81e41"
+      "version": "3.9",
+      "code": 30,
+      "datei": "ZFix-Launcher-3.9.apk",
+      "bytes": 167825,
+      "sha256": "4c0d7f6f57570f8ae51a8064906e04e6a407e8a5b559513a59d02a46fbf9700d"
     },
     {
       "paket": "ch.zfix.dab",
@@ -21,11 +21,11 @@
     {
       "paket": "ch.zfix.fmradio",
       "name": "ZFix Radio",
-      "version": "1.0",
-      "code": 1,
-      "datei": "ZFix-Radio-1.0.apk",
-      "bytes": 20035,
-      "sha256": "ab2518b502cc61201dab92943dfe3c3be71cfc306908d589594c1c3d8c08451b"
+      "version": "1.1",
+      "code": 2,
+      "datei": "ZFix-Radio-1.1.apk",
+      "bytes": 20582,
+      "sha256": "f23d69313773df930ad5dc10ca3d0bb0700ab5a8fb6362d93154e6bd2a7052df"
     }
   ]
 }

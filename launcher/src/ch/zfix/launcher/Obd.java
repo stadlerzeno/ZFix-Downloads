@@ -37,7 +37,7 @@ final class Obd {
     static volatile String dtcResult;
 
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final String[] NAMES = {"OBD", "ELM", "V-LINK", "VLINK", "VGATE", "ICAR", "KONNWEI", "VEEPEAK", "CAN"};
+    private static final String[] NAMES = {"OBD", "ELM", "V-LINK", "VLINK", "VGATE", "ICAR", "KONNWEI", "VEEPEAK"};
 
     private static Thread thread;
     private static volatile boolean run;
@@ -101,7 +101,9 @@ final class Obd {
                 notifyUi();
             }
             // engine off or adapter away: try again, less often after repeated failures
-            try { Thread.sleep(fails < 3 ? 5000 : 20000); } catch (InterruptedException e) { break; }
+            // 3.9: without a paired adapter only look again every 2 minutes, after many failed connects every minute
+            long wait = "OBD-Adapter nicht gekoppelt".equals(state) ? 120000 : fails < 3 ? 5000 : fails < 10 ? 20000 : 60000;
+            try { Thread.sleep(wait); } catch (InterruptedException e) { break; }
         }
     }
 

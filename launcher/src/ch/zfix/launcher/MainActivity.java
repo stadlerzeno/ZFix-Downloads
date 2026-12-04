@@ -176,6 +176,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("zfix", MODE_PRIVATE);
+        Diag.install(this);
         if (prefs.getInt("source", -1) == 1) prefs.edit().putInt("source", TILE_PHONE).apply();   // 2.7: 1 was Android Auto
         // navigation-guidance usage: the radio lowers the music briefly instead of mixing at full volume
         sounds = new SoundPool.Builder().setMaxStreams(1).setAudioAttributes(new AudioAttributes.Builder()
@@ -186,6 +187,7 @@ public class MainActivity extends Activity {
         s = w / 1280f;
         profile = Profile.load(this);
         setContentView(buildUi());
+        applyLimitSetting();
         updateBadge();
         if (profile.fromFile || prefs.contains("p_fahrzeug")) offerKeyBar();
         askCarIfUnknown();
@@ -529,6 +531,13 @@ public class MainActivity extends Activity {
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
+            try { tickOnce(); } catch (Throwable e) { Diag.log(MainActivity.this, "Uhr-Takt: " + e); }
+            ui.postDelayed(this, 1000);
+        }
+    };
+
+    private void tickOnce() {
+        {
             Date d = new Date();
             clock.setText(new SimpleDateFormat("HH:mm", Locale.GERMAN).format(d));
             date.setText(new SimpleDateFormat("EEEE, d. MMMM", Locale.GERMAN).format(d));
@@ -539,9 +548,8 @@ public class MainActivity extends Activity {
                 speedUnit.setText(gpsState());
             }
             if (d.getTime() / 1000 % 5 == 0) { showMedia(); updateStatus(); }   // ZLink/FM have no callbacks, poll their notifications
-            ui.postDelayed(this, 1000);
         }
-    };
+    }
 
 
     private void updateStatus() {
@@ -563,7 +571,28 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- apps
 
+    private List<ResolveInfo> appCache;
+    private long appCacheAt;
+    private final java.util.HashMap<String, String> labelCache = new java.util.HashMap<>();
+
+    private String label(ResolveInfo r, PackageManager pm) {
+        String k = r.activityInfo.packageName + "/" + r.activityInfo.name;
+        String l = labelCache.get(k);
+        if (l == null) { l = r.loadLabel(pm).toString(); labelCache.put(k, l); }
+        return l;
+    }
+
+    /** 3.9: cached for 30 s; it was queried and sorted (with label loading) for every tile on every return home. */
     private List<ResolveInfo> launchableApps() {
+        long now = System.currentTimeMillis();
+        if (appCache != null && now - appCacheAt < 30000) return appCache;
+        appCache = loadLaunchableApps();
+        appCacheAt = now;
+        return appCache;
+    }
+
+    private List<ResolveInfo> loadLaunchableApps() {
+        labelCache.clear();
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         final PackageManager pm = getPackageManager();
         List<ResolveInfo> list = new ArrayList<ResolveInfo>();
@@ -572,7 +601,7 @@ public class MainActivity extends Activity {
         }
         Collections.sort(list, new Comparator<ResolveInfo>() {
             @Override public int compare(ResolveInfo a, ResolveInfo b) {
-                return a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString());
+                return label(a, pm).compareToIgnoreCase(label(b, pm));
             }
         });
         return list;
@@ -586,7 +615,7 @@ public class MainActivity extends Activity {
         for (String kw : TILE_KEYWORDS[i]) {
             for (ResolveInfo r : apps) {
                 String p = r.activityInfo.packageName.toLowerCase(Locale.ROOT);
-                String l = r.loadLabel(pm).toString().toLowerCase(Locale.ROOT);
+                String l = label(r, pm).toLowerCase(Locale.ROOT);
                 boolean dabApp = p.contains("dab") || l.contains("dab");
                 if (i == TILE_NOXON && !profile.noxonAllowed() && !dabApp) continue;
                 if (i == TILE_NOXON && "noxon".equals(profile.dab) && dabApp) continue;
@@ -873,7 +902,8 @@ public class MainActivity extends Activity {
         String[] items = {upd > 0 ? "Update  ·  neue Version bereit" : "Update suchen", "Android-Einstellungen", "Alle Apps", "Kachel-Apps zurücksetzen", "Jetzt-läuft-Zugriff erlauben",
                 "Entwickleroptionen", "Tempolimit-Karten: " + limits.tileCount() + " Kacheln gespeichert",
                 "Fahrzeug: " + profile.name + (profile.ducato() ? "  ·  zu Opel Agila wechseln" : "  ·  zu Fiat Ducato wechseln"),
-                "Fahrzeugdaten und OBD-Adapter", "Tasten links (Zurück · Home · Lauter · Leiser): " + keyBarState(), "CAN-Suche (Daten der CAN-Box finden)", "Radio-Einstellungen (CAN-Box, Lenkrad, Kamera)", "Sprachtaste: " + voiceKeyState()};
+                "Fahrzeugdaten und OBD-Adapter", "Tasten links (Zurück · Home · Lauter · Leiser): " + keyBarState(), "CAN-Suche (Daten der CAN-Box finden)", "Radio-Einstellungen (CAN-Box, Lenkrad, Kamera)", "Sprachtaste: " + voiceKeyState(),
+                "Tempolimit und Warnton: " + (limitOn() ? "Ein  ·  ausschalten" : "Aus  ·  einschalten"), "Absturz-Protokoll"};
         for (int n = 0; n < items.length; n++) {
             final int which = n;
             TextView b = text(items[n], 24, WHITE, true);
@@ -910,6 +940,8 @@ public class MainActivity extends Activity {
                     if (which == 10) showCanScan();
                     if (which == 11) showRadioTools();
                     if (which == 12) showVoiceKey();
+                    if (which == 13) { prefs.edit().putBoolean("tempolimit", !limitOn()).apply(); applyLimitSetting(); }
+                    if (which == 14) showLog();
                     if (which == 9) {
                         boolean on = KeyBar.wanted(MainActivity.this);
                         if (on && keyBarEnabled()) prefs.edit().putString(KeyBar.PREF, "aus").apply();
@@ -1468,6 +1500,28 @@ public class MainActivity extends Activity {
     }
 
     /** ZFix menu > CAN-Suche: report + vendor apps to Download/ZFix-CAN for examination on the Mac. */
+    /** ZFix menu > Absturz-Protokoll: radio restarts and launcher errors, newest first, copied to Download/ZFix-Log. */
+    private void showLog() {
+        final LinearLayout content = overlay("Absturz-Protokoll");
+        String log = Diag.read(this).trim();
+        String[] lines = log.isEmpty() ? new String[0] : log.split("\n(?=\\d\\d\\.\\d\\d\\. )");
+        StringBuilder sb = new StringBuilder();
+        for (int i = lines.length - 1; i >= 0 && i >= lines.length - 40; i--) sb.append(lines[i]).append("\n\n");
+        String saved = log.isEmpty() ? null : Diag.copyToDownload(this);
+        TextView head = text(log.isEmpty() ? "Noch keine Einträge. Das Protokoll beginnt mit diesem Update."
+                : (saved != null ? "Kopie gespeichert: " + saved + " (für USB-Stick)" : "Neueste Einträge zuerst"), 20, DIM, false);
+        head.setSingleLine(false);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2);
+        hl.bottomMargin = px(16);
+        content.addView(head, hl);
+        TextView t = text(sb.toString(), 17, WHITE, false);
+        t.setSingleLine(false);
+        t.setMaxLines(100000);
+        t.setEllipsize(null);
+        t.setLineSpacing(px(4), 1f);
+        content.addView(t, new LinearLayout.LayoutParams(-1, -2));
+    }
+
     private void showCanScan() {
         final LinearLayout content = overlay("CAN-Suche");
         final TextView t = text("Suche läuft, das dauert bis zu einer Minute ...", 22, WHITE, false);
@@ -1913,6 +1967,7 @@ public class MainActivity extends Activity {
         }
 
         long now = System.currentTimeMillis();
+        if (!limitOn()) return;   // 3.9: Tempolimit off (Ducato default): no map lookups, no network, no tone
         if (now - lastPrefetch > 10 * 60 * 1000) { lastPrefetch = now; limits.prefetchAround(l.getLatitude(), l.getLongitude()); }
         boolean moved = lastQueryLoc == null || l.distanceTo(lastQueryLoc) > 40;
         boolean due = now - lastQueryTime > (moved ? 8000 : 60000);
@@ -1946,7 +2001,18 @@ public class MainActivity extends Activity {
         speedText.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(t.length() > 2 ? 104 : SPEED_SIZE));
     }
 
+    /** 3.9: speed limit sign + warning tone. Off by default in the Ducato (Zeno), on in the Agila. */
+    private boolean limitOn() { return prefs.getBoolean("tempolimit", !profile.ducato()); }
+
+    private void applyLimitSetting() {
+        boolean on = limitOn();
+        if (sign != null) ((View) sign.getParent()).setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on) { currentLimit = -1; warned = false; if (sign != null) sign.setLimit(-1, false); }
+        if (speedText != null) updateSpeedColor();
+    }
+
     private void updateSpeedColor() {
+        if (!limitOn()) { speedText.setTextColor(WHITE); return; }
         boolean over = currentLimit > 0 && currentSpeed > currentLimit + 3;
         speedText.setTextColor(over ? 0xFFFF5A5A : WHITE);
         if (over && !warned) {

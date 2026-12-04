@@ -88,8 +88,19 @@ final class Radio {
 
     boolean ready() { return svc != null; }
 
+    /**
+     * 1.1: true while a Bluetooth call runs. The NWD system writes it to Settings.System "bt_phone_status"
+     * (the vendor radio service checks the same key before powering FM up). While it is set, ZFix Radio never
+     * tunes, seeks or scans, because that switches the radio source back to FM in the middle of the call.
+     */
+    static boolean calling(Context c) {
+        try { return android.provider.Settings.System.getInt(c.getContentResolver(), "bt_phone_status", 0) != 0; }
+        catch (Throwable e) { return false; }
+    }
+
     /** Tune to an exact frequency (10 kHz units). prefabIndex -1 = manual. */
     void tune(int freq, int prefabIndex) {
+        if (calling(ctx)) return;
         freq = Math.max(FM_MIN, Math.min(FM_MAX, freq));
         try {
             if (svc != null) svc.setCurrentFrequency(freq, FM1, prefabIndex);
@@ -100,9 +111,9 @@ final class Radio {
         } catch (Exception ignored) { }
     }
 
-    void seek(boolean up) { try { if (svc != null) svc.seek(up); } catch (RemoteException ignored) { } }
+    void seek(boolean up) { if (calling(ctx)) return; try { if (svc != null) svc.seek(up); } catch (RemoteException ignored) { } }
     void step(boolean up, int cur) { tune(up ? cur + FM_STEP : cur - FM_STEP, -1); }
-    void scan() { try { if (svc != null) svc.search(true); } catch (RemoteException ignored) { } }
+    void scan() { if (calling(ctx)) return; try { if (svc != null) svc.search(true); } catch (RemoteException ignored) { } }
     void savePreset(int index) { try { if (svc != null) svc.saveCurrentFrequency((byte) index); } catch (RemoteException ignored) { } }
 
     int currentFreq() {

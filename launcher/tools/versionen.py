@@ -2,7 +2,7 @@
 """Schreibt versionen.json fuer ein GitHub-Release: python3 tools/versionen.py out/ZFix-Launcher-3.0.apk ZFix-DAB.apk ...
 Paketname/Version kommen aus `aapt2 dump badging` (aapt2 in $SDK oder im PATH)."""
 import hashlib, json, os, re, subprocess, sys
-NAMES = {"ch.zfix.launcher": "ZFix Launcher", "ch.zfix.dab": "ZFix DAB", "ch.zfix.radio": "ZFix Radio", "ch.zfix.connect": "ZFIX Connect"}
+NAMES = {"ch.zfix.launcher": "ZFix Launcher", "ch.zfix.dab": "ZFix DAB", "ch.zfix.radio": "ZFix Radio", "ch.zfix.connect": "ZFIX Connect", "ch.zfix.fmradio": "ZFix Radio"}
 aapt2 = os.path.join(os.environ.get("SDK", os.path.expanduser("~/sdk")), "aapt2")
 if not os.path.exists(aapt2): aapt2 = "aapt2"
 apps = []
